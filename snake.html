@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SNAKE</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(1100px 760px at 50% -12%, #17223d 0%, #0a0f1c 58%, #06090f 100%);
+    color: #e6edf7;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #app {
+    height: 100vh; height: 100dvh;
+    max-width: 860px; margin: 0 auto;
+    padding: 10px 10px 8px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+
+  /* ---------- HUD ---------- */
+  #hud { display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; }
+  .stat {
+    background: rgba(255,255,255,.045);
+    border: 1px solid rgba(255,255,255,.075);
+    border-radius: 10px;
+    padding: 5px 9px 6px;
+    min-width: 60px;
+    flex: 0 0 auto;
+  }
+  .stat .k { display: block; font-size: 9px; letter-spacing: .14em; color: #8093b8; font-weight: 600; }
+  .stat .v { display: block; font: 600 17px/1.15 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #comboStat { min-width: 78px; }
+  #comboStat.hot .v { color: #ffd447; text-shadow: 0 0 14px rgba(255,212,71,.45); }
+  #comboTrack { display: block; height: 3px; border-radius: 2px; background: rgba(255,255,255,.1); margin-top: 4px; overflow: hidden; }
+  #comboFill { display: block; height: 100%; width: 0%; background: linear-gradient(90deg,#ffd447,#ff8a3d); }
+  #spacer { flex: 1 1 auto; }
+  #mute {
+    background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.075);
+    border-radius: 10px; color: #b9c6e0; font: 600 11px/1 ui-monospace, Menlo, monospace;
+    letter-spacing: .1em; padding: 0 12px; cursor: pointer;
+  }
+  #mute.off { color: #6b7796; }
+  #mute:hover { background: rgba(255,255,255,.09); }
+
+  /* ---------- active power-up chips ---------- */
+  #fx { display: flex; gap: 6px; align-items: center; min-height: 24px; }
+  .chip {
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 4px 8px 5px; border-radius: 8px;
+    background: rgba(255,255,255,.05);
+    border: 1px solid var(--c);
+    min-width: 74px;
+  }
+  .chip[hidden] { display: none; }
+  .chip .row { display: flex; align-items: center; gap: 5px; }
+  .chip .row canvas { display: block; flex: 0 0 auto; }
+  .chip .n { font: 700 9px/1 ui-monospace, Menlo, monospace; letter-spacing: .13em; color: var(--c); }
+  .chip .t { display: block; height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .chip .t b { display: block; height: 100%; background: var(--c); width: 100%; }
+
+  /* ---------- board ---------- */
+  #stage { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #board { position: relative; border-radius: 14px; }
+  canvas {
+    display: block; border-radius: 14px;
+    box-shadow: 0 20px 55px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06);
+    touch-action: none;
+  }
+
+  /* ---------- overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; border-radius: 14px;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 18px;
+    background: rgba(7,10,18,.82);
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+    animation: fade .22s ease-out;
+  }
+  @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+  #app[data-screen="start"]  #startScreen,
+  #app[data-screen="paused"] #pauseScreen,
+  #app[data-screen="over"]   #overScreen { display: flex; }
+
+  .title { font: 800 clamp(30px,9vw,54px)/1 ui-monospace, Menlo, monospace; letter-spacing: .22em; margin-left: .22em; }
+  .title span { color: #5ce6a0; text-shadow: 0 0 26px rgba(92,230,160,.5); }
+  .sub { color: #8fa0c4; font-size: 12px; letter-spacing: .16em; margin-top: 8px; text-transform: uppercase; }
+
+  .modes { display: flex; flex-direction: column; gap: 7px; margin: 18px 0 14px; width: min(330px, 100%); }
+  .mode {
+    display: flex; align-items: center; gap: 10px; text-align: left;
+    background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.09);
+    border-radius: 11px; padding: 9px 11px; color: inherit; cursor: pointer; font: inherit;
+    transition: border-color .12s, background .12s, transform .12s;
+  }
+  .mode:hover { background: rgba(255,255,255,.09); border-color: var(--c); transform: translateY(-1px); }
+  .mode .key {
+    flex: 0 0 auto; width: 22px; height: 22px; border-radius: 6px;
+    background: var(--c); color: #08101c;
+    font: 800 12px/22px ui-monospace, Menlo, monospace; text-align: center;
+  }
+  .mode .nm { display: block; font: 700 13px/1.2 ui-monospace, Menlo, monospace; letter-spacing: .1em; color: var(--c); }
+  .mode .ds { display: block; font-size: 11px; color: #93a3c4; margin-top: 2px; line-height: 1.35; }
+
+  .keys { font-size: 11px; color: #7f8fb2; line-height: 1.8; }
+  .keys b { color: #cbd8ee; font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
+
+  .big { font: 800 clamp(26px,8vw,44px)/1 ui-monospace, Menlo, monospace; letter-spacing: .1em; }
+  .grid4 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; width: min(320px,100%); margin: 16px 0 4px; }
+  .cell { background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 8px; }
+  .cell .k { font-size: 9px; letter-spacing: .14em; color: #8093b8; font-weight: 600; }
+  .cell .v { font: 700 19px/1.3 ui-monospace, Menlo, monospace; }
+  .best { color: #ffd447; font: 700 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .16em; margin-top: 14px; animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .45 } }
+  .btns { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
+  .btn {
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14);
+    color: #dce6f8; border-radius: 10px; padding: 9px 16px; cursor: pointer;
+    font: 700 11px/1 ui-monospace, Menlo, monospace; letter-spacing: .13em;
+  }
+  .btn.primary { background: #5ce6a0; border-color: #5ce6a0; color: #062015; }
+  .btn:hover { filter: brightness(1.12); }
+
+  #hint { text-align: center; font-size: 10px; color: #647191; letter-spacing: .06em; }
+  #hint b { color: #93a3c4; font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
+  @media (max-height: 560px) { #hint { display: none; } }
+</style>
+</head>
+<body>
+<div id="app" data-screen="start">
+
+  <div id="hud">
+    <div class="stat"><span class="k">SCORE</span><span class="v" id="uiScore">0</span></div>
+    <div class="stat"><span class="k">BEST</span><span class="v" id="uiBest">0</span></div>
+    <div class="stat"><span class="k">LENGTH</span><span class="v" id="uiLen">3</span></div>
+    <div class="stat" id="comboStat">
+      <span class="k">COMBO</span><span class="v" id="uiMult">&times;1</span>
+      <span id="comboTrack"><b id="comboFill"></b></span>
+    </div>
+    <div class="stat"><span class="k">MODE</span><span class="v" id="uiMode">&mdash;</span></div>
+    <div id="spacer"></div>
+    <button id="mute" type="button">SOUND ON</button>
+  </div>
+
+  <div id="fx"></div>
+
+  <div id="stage">
+    <div id="board">
+      <canvas id="game"></canvas>
+
+      <div class="overlay" id="startScreen">
+        <h1 class="title">SNA<span>K</span>E</h1>
+        <p class="sub">choose a difficulty</p>
+        <div class="modes" id="modeList"></div>
+        <p class="keys">
+          <b>&larr;&uarr;&darr;&rarr;</b> / <b>WASD</b> steer &nbsp;&middot;&nbsp; <b>Space</b> pause<br>
+          <b>R</b> restart &nbsp;&middot;&nbsp; <b>Esc</b> menu &nbsp;&middot;&nbsp; <b>M</b> mute &nbsp;&middot;&nbsp; swipe on touch
+        </p>
+      </div>
+
+      <div class="overlay" id="pauseScreen">
+        <h2 class="big">PAUSED</h2>
+        <p class="sub">space or tap to resume</p>
+        <div class="btns">
+          <button class="btn primary" type="button" data-act="resume">RESUME</button>
+          <button class="btn" type="button" data-act="restart">RESTART</button>
+          <button class="btn" type="button" data-act="menu">MENU</button>
+        </div>
+      </div>
+
+      <div class="overlay" id="overScreen">
+        <h2 class="big" style="color:#ff6b6b">GAME OVER</h2>
+        <div class="grid4">
+          <div class="cell"><div class="k">SCORE</div><div class="v" id="goScore">0</div></div>
+          <div class="cell"><div class="k">LENGTH</div><div class="v" id="goLen">0</div></div>
+          <div class="cell"><div class="k">TIME</div><div class="v" id="goTime">0:00</div></div>
+          <div class="cell"><div class="k">BEST</div><div class="v" id="goBest">0</div></div>
+        </div>
+        <div class="best" id="goNew" hidden>&#9733; NEW BEST &#9733;</div>
+        <div class="btns">
+          <button class="btn primary" type="button" data-act="restart">RESTART &middot; R</button>
+          <button class="btn" type="button" data-act="menu">MENU &middot; ESC</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p id="hint"><b>&larr;&uarr;&darr;&rarr;</b>/<b>WASD</b> steer &middot; <b>Space</b> pause &middot; <b>R</b> restart &middot; <b>Esc</b> menu &middot; <b>M</b> mute</p>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+/* ============================== constants ============================== */
+
+const N = 28;                    // grid is N x N cells
+const DIRS4 = [[1,0],[-1,0],[0,1],[0,-1]];
+
+const MODES = {
+  chill:    { name:'CHILL',    color:'#5ce6a0', wrap:true,  base:130, k:3, obstacleFrom: Infinity,
+              desc:'Walls wrap around. No obstacles, gentle speed ramp.' },
+  classic:  { name:'CLASSIC',  color:'#60a5fa', wrap:false, base:120, k:4, obstacleFrom: 100,
+              desc:'Solid walls. Obstacles appear from 100 points.' },
+  gauntlet: { name:'GAUNTLET', color:'#ff6b6b', wrap:false, base:105, k:6, obstacleFrom: 50,
+              desc:'Solid walls, obstacles from 50, fast ramp, short power-ups.' }
+};
+const MODE_KEYS = ['chill','classic','gauntlet'];   // maps to keys 1 / 2 / 3
+
+const POWERS = {
+  ghost:  { color:'#a78bfa', label:'GHOST',  timed:true  },
+  slow:   { color:'#60a5fa', label:'SLOW',   timed:true  },
+  shrink: { color:'#f472b6', label:'SHRINK', timed:false },
+  magnet: { color:'#fb923c', label:'MAGNET', timed:true  }
+};
+const POWER_KINDS = Object.keys(POWERS);
+
+const COMBO_WINDOW  = 3;     // seconds to chain the next food
+const COMBO_CAP     = 5;
+const GOLD_CHANCE   = 0.15;
+const GOLD_TTL      = 5;     // seconds a golden food stays on the board
+const POWER_TTL     = 8;     // seconds an uncollected power-up stays
+const POWER_MIN     = 8;     // a power-up spawns every 8..14 food eaten
+const POWER_MAX     = 14;
+const EFFECT_DUR    = 6;     // seconds a timed effect lasts (scaled per mode)
+const GAUNTLET_FX   = 0.6;   // gauntlet's "shorter power-up durations"
+const SHRINK_BY     = 4;
+const MIN_LEN       = 3;
+const MAGNET_RADIUS = 3;
+const OBSTACLE_CAP  = 25;
+const OBSTACLE_STEP = 50;    // one new wall block per 50 points past the threshold
+
+/* ================================ state ================================ */
+
+const state = {
+  screen: 'start',            // start | playing | paused | over
+  mode: 'classic',
+  snake: [],                  // [{x,y}], head at index 0
+  prev: [],                   // pre-step snapshot, used for render interpolation
+  dir: { x:1, y:0 },
+  queue: [],                  // buffered inputs, max 2
+  foods: [], powerups: [], obstacles: [],
+  particles: [], floaters: [],
+  effects: { ghost:0, slow:0, magnet:0 },   // remaining seconds
+  score: 0, best: 0, mult: 1, comboTimer: 0,
+  foodEaten: 0, powerAt: 0, nextObstacleScore: Infinity,
+  acc: 0, elapsed: 0,
+  shake: 0, flash: 0, pop: 0, time: 0,
+  muted: false, newBest: false
+};
+
+const rand = (a,b) => a + Math.random()*(b-a);
+const randInt = (a,b) => a + Math.floor(Math.random()*(b-a+1));
+const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
+const wraps = () => MODES[state.mode].wrap;
+
+/* ================================ audio ================================ */
+
+let actx = null;
+function ac() {
+  if (actx === null) {
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { actx = false; }
+  }
+  if (actx && actx.state === 'suspended') actx.resume();
+  return actx || null;
+}
+function beep(freq, to, dur, type, vol, delay) {
+  const a = ac();
+  if (!a || state.muted) return;
+  const t0 = a.currentTime + (delay || 0);
+  const osc = a.createOscillator(), g = a.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g); g.connect(a.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.03);
+}
+const sfx = {
+  eat(mult) { beep(430 + mult*70, 700 + mult*90, 0.075, 'square', 0.11, 0); },
+  gold()    { beep(660, 990, 0.08, 'square', 0.12, 0); beep(990, 1480, 0.1, 'square', 0.1, 0.07); },
+  power()   { beep(320, 900, 0.16, 'triangle', 0.14, 0); beep(700, 1300, 0.12, 'triangle', 0.1, 0.13); },
+  expire()  { beep(300, 140, 0.12, 'sine', 0.06, 0); },
+  die()     { beep(330, 55, 0.5, 'sawtooth', 0.16, 0); beep(180, 40, 0.6, 'square', 0.09, 0.05); }
+};
+
+/* ============================ grid utilities =========================== */
+
+// Shortest signed step count from a to b along one axis (wrap-aware).
+function axisDelta(from, to) {
+  let d = to - from;
+  if (wraps()) {
+    if (d >  N/2) d -= N;
+    if (d < -N/2) d += N;
+  }
+  return d;
+}
+// Normalise a coordinate; null means "off the board" when walls are solid.
+function norm(v) {
+  if (wraps()) return (v % N + N) % N;
+  return (v < 0 || v >= N) ? null : v;
+}
+function cellAt(list, x, y) {
+  for (const c of list) if (c.x === x && c.y === y) return c;
+  return null;
+}
+function occupied() {
+  const occ = new Uint8Array(N*N);
+  for (const s of state.snake)     occ[s.y*N + s.x] = 1;
+  for (const o of state.obstacles) occ[o.y*N + o.x] = 1;
+  for (const f of state.foods)     occ[f.y*N + f.x] = 1;
+  for (const p of state.powerups)  occ[p.y*N + p.x] = 1;
+  return occ;
+}
+function freeCells() {
+  const occ = occupied(), out = [];
+  for (let i = 0; i < N*N; i++) if (!occ[i]) out.push({ x: i % N, y: (i / N) | 0 });
+  return out;
+}
+function pickFree() {
+  const cells = freeCells();
+  return cells.length ? cells[(Math.random()*cells.length) | 0] : null;
+}
+
+/* ============================== spawning =============================== */
+
+function spawnFood() {
+  const c = pickFree();
+  if (!c) return;
+  const golden = Math.random() < GOLD_CHANCE;
+  state.foods.push({
+    x: c.x, y: c.y, px: c.x, py: c.y,
+    kind: golden ? 'golden' : 'normal',
+    ttl: golden ? GOLD_TTL : Infinity
+  });
+}
+
+function spawnPowerup() {
+  const c = pickFree();
+  if (!c) return;
+  state.powerups.push({
+    x: c.x, y: c.y,
+    kind: POWER_KINDS[(Math.random()*POWER_KINDS.length) | 0],
+    ttl: POWER_TTL
+  });
+}
+
+// An obstacle must never seal off part of the board. Flood fill the non-obstacle
+// cells outward from the head and require every single one to be reachable; if the
+// candidate would cut the board in two, the count comes up short and it is rejected.
+function keepsBoardConnected(cand) {
+  const blocked = new Uint8Array(N*N);
+  for (const o of state.obstacles) blocked[o.y*N + o.x] = 1;
+  blocked[cand.y*N + cand.x] = 1;
+
+  const head = state.snake[0];
+  const start = head.y*N + head.x;
+  if (blocked[start]) return false;
+
+  const seen = new Uint8Array(N*N);
+  const stack = [start];
+  seen[start] = 1;
+  let count = 1;
+  while (stack.length) {
+    const i = stack.pop(), x = i % N, y = (i / N) | 0;
+    for (const [dx, dy] of DIRS4) {
+      const nx = norm(x + dx), ny = norm(y + dy);
+      if (nx === null || ny === null) continue;
+      const j = ny*N + nx;
+      if (seen[j] || blocked[j]) continue;
+      seen[j] = 1; count++; stack.push(j);
+    }
+  }
+  return count === N*N - state.obstacles.length - 1;
+}
+
+function spawnObstacle() {
+  if (state.obstacles.length >= OBSTACLE_CAP) return;
+  const head = state.snake[0], d = state.dir;
+
+  // Don't drop a block in the player's lap: stay clear of the head and of the few
+  // cells directly ahead of it.
+  const ahead = new Set();
+  for (let i = 1; i <= 5; i++) {
+    const ax = norm(head.x + d.x*i), ay = norm(head.y + d.y*i);
+    if (ax !== null && ay !== null) ahead.add(ay*N + ax);
+  }
+  const candidates = freeCells().filter(c =>
+    !ahead.has(c.y*N + c.x) &&
+    Math.max(Math.abs(axisDelta(c.x, head.x)), Math.abs(axisDelta(c.y, head.y))) > 2
+  );
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = (Math.random()*(i+1)) | 0;
+    const t = candidates[i]; candidates[i] = candidates[j]; candidates[j] = t;
+  }
+  for (const c of candidates) {
+    if (keepsBoardConnected(c)) {
+      state.obstacles.push({ x: c.x, y: c.y, born: state.time });
+      return;
+    }
+  }
+}
+
+/* =============================== effects =============================== */
+
+function burst(x, y, color, count, speed) {
+  for (let i = 0; i < count; i++) {
+    const a = rand(0, Math.PI*2), s = rand(speed*0.35, speed);
+    const life = rand(0.28, 0.62);
+    state.particles.push({
+      x: x + 0.5, y: y + 0.5,
+      vx: Math.cos(a)*s, vy: Math.sin(a)*s,
+      life, max: life, color, r: rand(0.06, 0.16)
+    });
+  }
+}
+function floater(x, y, text, color) {
+  state.floaters.push({ x: x + 0.5, y: y + 0.4, text, color, life: 0.85, max: 0.85 });
+}
+
+/* ============================= game control ============================ */
+
+function resetGame(modeKey) {
+  const m = MODES[modeKey];
+  const c = Math.floor(N/2);
+  state.mode = modeKey;
+  state.snake = [{ x:c+1, y:c }, { x:c, y:c }, { x:c-1, y:c }];
+  state.prev = state.snake.map(s => ({ x:s.x, y:s.y }));
+  state.dir = { x:1, y:0 };
+  state.queue.length = 0;
+  state.foods.length = 0;
+  state.powerups.length = 0;
+  state.obstacles.length = 0;
+  state.particles.length = 0;
+  state.floaters.length = 0;
+  state.effects.ghost = state.effects.slow = state.effects.magnet = 0;
+  state.score = 0; state.mult = 1; state.comboTimer = 0;
+  state.foodEaten = 0; state.powerAt = randInt(POWER_MIN, POWER_MAX);
+  state.nextObstacleScore = m.obstacleFrom;
+  state.acc = 0; state.elapsed = 0;
+  state.shake = 0; state.flash = 0; state.pop = 0;
+  state.newBest = false;
+  spawnFood();
+  syncChips();
+}
+
+function startGame(modeKey) {
+  ac();
+  resetGame(modeKey);
+  state.screen = 'playing';
+  syncScreen();
+}
+function togglePause() {
+  if (state.screen === 'playing') state.screen = 'paused';
+  else if (state.screen === 'paused') state.screen = 'playing';
+  else return;
+  syncScreen();
+}
+function toMenu() {
+  resetGame(state.mode);
+  state.screen = 'start';
+  syncScreen();
+}
+function die() {
+  state.screen = 'over';
+  state.shake = 0.7;
+  state.flash = 1;
+  state.acc = 0;
+  state.newBest = state.score > state.best && state.score > 0;
+  if (state.score > state.best) state.best = state.score;
+  const h = state.snake[0];
+  burst(h.x, h.y, '#ff6b6b', 26, 9);
+  sfx.die();
+  syncScreen(420);   // let the shake and flash play before the panel drops
+}
+
+function effectDuration() {
+  return EFFECT_DUR * (state.mode === 'gauntlet' ? GAUNTLET_FX : 1);
+}
+function currentTick() {
+  const m = MODES[state.mode];
+  const base = Math.max(55, m.base - m.k * Math.floor(state.score / 50));
+  return state.effects.slow > 0 ? base * 1.6 : base;
+}
+
+/* ================================ input ================================ */
+
+// Each new input is validated against the *last queued* direction rather than the
+// direction on screen. That is what makes a fast Right->Up->Left read as instant
+// while keeping an instant self-collision impossible: a turn that would reverse the
+// move it follows is rejected at queue time, never applied and then undone.
+function queueDir(x, y) {
+  if (state.screen !== 'playing') return;
+  const ref = state.queue.length ? state.queue[state.queue.length - 1] : state.dir;
+  if (x === -ref.x && y === -ref.y) return;   // reverses into the neck
+  if (x ===  ref.x && y ===  ref.y) return;   // no change
+  if (state.queue.length >= 2) return;        // buffer holds at most 2
+  state.queue.push({ x, y });
+}
+
+const KEY_DIRS = {
+  ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0],
+  w:[0,-1], s:[0,1], a:[-1,0], d:[1,0]
+};
+
+window.addEventListener('keydown', e => {
+  const k = e.key;
+  const lower = k.length === 1 ? k.toLowerCase() : k;
+
+  const dir = KEY_DIRS[lower];
+  if (dir) { e.preventDefault(); ac(); queueDir(dir[0], dir[1]); return; }
+
+  if (lower === 'm') { setMuted(!state.muted); return; }
+
+  if (k === ' ' || k === 'Spacebar') {
+    e.preventDefault();
+    if (state.screen === 'start' || state.screen === 'over') startGame(state.mode);
+    else togglePause();
+    return;
+  }
+  if (k === 'Enter') {
+    if (state.screen === 'start' || state.screen === 'over') startGame(state.mode);
+    return;
+  }
+  if (lower === 'r') {
+    if (state.screen !== 'start') startGame(state.mode);
+    return;
+  }
+  if (k === 'Escape') {
+    if (state.screen !== 'start') toMenu();
+    return;
+  }
+  if (k === '1' || k === '2' || k === '3') {
+    if (state.screen === 'start' || state.screen === 'over') startGame(MODE_KEYS[+k - 1]);
+  }
+}, { passive: false });
+
+window.addEventListener('blur', () => { if (state.screen === 'playing') togglePause(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state.screen === 'playing') togglePause();
+});
+
+/* --- touch: swipe to steer, tap to pause --- */
+const canvas = document.getElementById('game');
+let touchStart = null;
+canvas.addEventListener('touchstart', e => {
+  const t = e.changedTouches[0];
+  touchStart = { x: t.clientX, y: t.clientY, t: performance.now() };
+  ac();
+}, { passive: true });
+canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+canvas.addEventListener('touchend', e => {
+  if (!touchStart) return;
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+  const dist = Math.hypot(dx, dy);
+  const held = performance.now() - touchStart.t;
+  touchStart = null;
+  if (dist < 24) {
+    if (held < 400) {
+      if (state.screen === 'playing') togglePause();
+      else if (state.screen === 'start') startGame(state.mode);
+    }
+    return;
+  }
+  if (Math.abs(dx) > Math.abs(dy)) queueDir(Math.sign(dx), 0);
+  else queueDir(0, Math.sign(dy));
+}, { passive: false });
+
+/* ================================ update =============================== */
+
+function update(dt) {
+  state.time += dt;
+
+  // Visual-only systems run on real time so they stay smooth whatever the tick rate.
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const p = state.particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { state.particles.splice(i, 1); continue; }
+    p.x += p.vx*dt; p.y += p.vy*dt;
+    const drag = Math.max(0, 1 - 2.8*dt);
+    p.vx *= drag; p.vy *= drag;
+  }
+  for (let i = state.floaters.length - 1; i >= 0; i--) {
+    const f = state.floaters[i];
+    f.life -= dt; f.y -= 1.7*dt;
+    if (f.life <= 0) state.floaters.splice(i, 1);
+  }
+  state.shake = Math.max(0, state.shake - dt*1.9);
+  state.flash = Math.max(0, state.flash - dt*2.1);
+  state.pop   = Math.max(0, state.pop   - dt*4.5);
+
+  if (state.screen !== 'playing') return;
+  state.elapsed += dt;
+
+  if (state.comboTimer > 0) {
+    state.comboTimer -= dt;
+    if (state.comboTimer <= 0) { state.comboTimer = 0; state.mult = 1; }
+  }
+  for (const k in state.effects) state.effects[k] = Math.max(0, state.effects[k] - dt);
+
+  for (let i = state.foods.length - 1; i >= 0; i--) {
+    const f = state.foods[i];
+    f.ttl -= dt;
+    if (f.ttl <= 0) {
+      burst(f.x, f.y, '#ffd447', 8, 3.5);
+      state.foods.splice(i, 1);
+      sfx.expire();
+      spawnFood();
+    }
+  }
+  for (let i = state.powerups.length - 1; i >= 0; i--) {
+    const p = state.powerups[i];
+    p.ttl -= dt;
+    if (p.ttl <= 0) {
+      burst(p.x, p.y, POWERS[p.kind].color, 8, 3.5);
+      state.powerups.splice(i, 1);
+    }
+  }
+
+  // Fixed-step accumulator: real time is banked in `acc` and spent one whole tick at
+  // a time, so simulation speed never depends on frame rate. The leftover goes to
+  // draw() as `alpha`. The guard stops a long stall (tab wake-up) from firing dozens
+  // of catch-up ticks at once.
+  state.acc += dt * 1000;
+  let guard = 0;
+  while (state.screen === 'playing' && guard < 5) {
+    const tick = currentTick();
+    if (state.acc < tick) break;
+    state.acc -= tick;
+    guard++;
+    step();
+  }
+  if (guard >= 5) state.acc = 0;
+}
+
+function step() {
+  if (state.queue.length) state.dir = state.queue.shift();
+
+  const head = state.snake[0];
+  const nx = norm(head.x + state.dir.x);
+  const ny = norm(head.y + state.dir.y);
+  if (nx === null || ny === null) { die(); return; }
+
+  const ghost = state.effects.ghost > 0;
+  const food = cellAt(state.foods, nx, ny);
+  const grows = !!food;
+
+  if (!ghost) {
+    if (cellAt(state.obstacles, nx, ny)) { die(); return; }
+    // The tail vacates this tick unless the snake is growing, so moving into the
+    // last segment's cell is legal.
+    const limit = state.snake.length - (grows ? 0 : 1);
+    for (let i = 0; i < limit; i++) {
+      if (state.snake[i].x === nx && state.snake[i].y === ny) { die(); return; }
+    }
+  }
+
+  // Snapshot before mutating: segment i of the new snake always came from segment i
+  // of the old one (clamped at the tail), which is what draw() interpolates from.
+  state.prev = state.snake.map(s => ({ x:s.x, y:s.y }));
+  for (const f of state.foods) { f.px = f.x; f.py = f.y; }
+
+  state.snake.unshift({ x:nx, y:ny });
+  if (!grows) state.snake.pop();
+
+  if (food) eat(food);
+
+  const pu = cellAt(state.powerups, nx, ny);
+  if (pu) collect(pu);
+
+  if (state.effects.magnet > 0) magnetPull();
+}
+
+function eat(food) {
+  state.foods.splice(state.foods.indexOf(food), 1);
+
+  if (state.comboTimer > 0) state.mult = Math.min(COMBO_CAP, state.mult + 1);
+  state.comboTimer = COMBO_WINDOW;
+
+  const base = food.kind === 'golden' ? 50 : 10;
+  const gained = base * state.mult;
+  state.score += gained;
+  state.foodEaten++;
+  state.pop = 1;
+
+  const color = food.kind === 'golden' ? '#ffd447' : '#ff6b6b';
+  burst(food.x, food.y, color, food.kind === 'golden' ? 20 : 12, food.kind === 'golden' ? 7 : 5);
+  floater(food.x, food.y, '+' + gained + (state.mult > 1 ? ' ×' + state.mult : ''), color);
+  if (food.kind === 'golden') { sfx.gold(); state.shake = Math.max(state.shake, 0.16); }
+  else sfx.eat(state.mult);
+
+  spawnFood();
+
+  // One power-up at a time; if one is still on the board the next spawn just waits.
+  if (state.foodEaten >= state.powerAt && state.powerups.length === 0) {
+    spawnPowerup();
+    state.powerAt = state.foodEaten + randInt(POWER_MIN, POWER_MAX);
+  }
+
+  while (state.obstacles.length < OBSTACLE_CAP && state.score >= state.nextObstacleScore) {
+    spawnObstacle();
+    state.nextObstacleScore += OBSTACLE_STEP;
+  }
+}
+
+function collect(pu) {
+  state.powerups.splice(state.powerups.indexOf(pu), 1);
+  const info = POWERS[pu.kind];
+
+  if (pu.kind === 'shrink') {
+    const cut = Math.min(SHRINK_BY, Math.max(0, state.snake.length - MIN_LEN));
+    for (let i = 0; i < cut; i++) {
+      const t = state.snake.pop();
+      burst(t.x, t.y, info.color, 5, 4);
+    }
+    floater(pu.x, pu.y, '-' + cut, info.color);
+  } else {
+    // Re-picking the same kind refreshes its timer instead of stacking a second one;
+    // different kinds run side by side.
+    state.effects[pu.kind] = effectDuration();
+    floater(pu.x, pu.y, info.label, info.color);
+  }
+
+  burst(pu.x, pu.y, info.color, 18, 7);
+  state.shake = Math.max(state.shake, 0.14);
+  sfx.power();
+  syncChips();
+}
+
+// Magnet pull: every tick, food inside the radius takes one grid step toward the
+// head. It moves along whichever axis it is further away on, falls back to the other
+// axis when that cell is taken, and never steps onto the snake, an obstacle or
+// another item -- so it hovers just out of reach until the head runs it down.
+function magnetPull() {
+  const head = state.snake[0];
+  for (const f of state.foods) {
+    const dx = axisDelta(f.x, head.x), dy = axisDelta(f.y, head.y);
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > MAGNET_RADIUS) continue;
+
+    const sx = Math.sign(dx), sy = Math.sign(dy);
+    const tries = Math.abs(dx) >= Math.abs(dy) ? [[sx,0],[0,sy]] : [[0,sy],[sx,0]];
+    for (const [mx, my] of tries) {
+      if (!mx && !my) continue;
+      const nx = norm(f.x + mx), ny = norm(f.y + my);
+      if (nx === null || ny === null) continue;
+      if (cellAt(state.obstacles, nx, ny) || cellAt(state.snake, nx, ny)) continue;
+      if (cellAt(state.foods, nx, ny) || cellAt(state.powerups, nx, ny)) continue;
+      f.x = nx; f.y = ny;
+      break;
+    }
+  }
+}
+
+/* ============================== rendering ============================== */
+
+const ctx = canvas.getContext('2d');
+const stage = document.getElementById('stage');
+const boardEl = document.getElementById('board');
+const view = { size: 0, cs: 0, dpr: 1 };
+
+function fit() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  const size = Math.max(140, Math.floor(Math.min(w, h)));
+  view.size = size;
+  view.cs = size / N;
+  view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  boardEl.style.width = size + 'px';
+  boardEl.style.height = size + 'px';
+  canvas.style.width = size + 'px';
+  canvas.style.height = size + 'px';
+  canvas.width = Math.round(size * view.dpr);
+  canvas.height = Math.round(size * view.dpr);
+}
+window.addEventListener('resize', fit);
+window.addEventListener('orientationchange', () => setTimeout(fit, 120));
+if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
+
+function rr(x, y, w, h, r) {
+  r = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y,     x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x,     y + h, r);
+  ctx.arcTo(x,     y + h, x,     y,     r);
+  ctx.arcTo(x,     y,     x + w, y,     r);
+  ctx.closePath();
+}
+function dot(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.closePath(); }
+
+// A cell caught mid-wrap sits half off one edge, so it is drawn a second time
+// shifted a whole board across to bring the other half in on the opposite side.
+function eachWrapped(ix, iy, fn) {
+  fn(ix, iy);
+  if (!wraps()) return;
+  const sx = ix > N-1 ? ix - N : ix < 0 ? ix + N : null;
+  const sy = iy > N-1 ? iy - N : iy < 0 ? iy + N : null;
+  if (sx !== null) fn(sx, iy);
+  if (sy !== null) fn(ix, sy);
+  if (sx !== null && sy !== null) fn(sx, sy);
+}
+
+function draw(alpha) {
+  const cs = view.cs, S = view.size;
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  ctx.clearRect(0, 0, S, S);
+
+  ctx.save();
+  if (state.shake > 0) {
+    const a = state.shake * cs * 1.4;
+    ctx.translate(rand(-a, a), rand(-a, a));
+  }
+
+  ctx.fillStyle = '#0c1120';
+  ctx.fillRect(-cs*3, -cs*3, S + cs*6, S + cs*6);
+  ctx.fillStyle = 'rgba(255,255,255,.018)';
+  for (let y = 0; y < N; y++) {
+    for (let x = (y % 2); x < N; x += 2) ctx.fillRect(x*cs, y*cs, cs, cs);
+  }
+
+  drawObstacles(cs);
+  drawFoods(cs, alpha);
+  drawPowerups(cs);
+  drawSnake(cs, alpha);
+  drawParticles(cs);
+  drawFloaters(cs);
+
+  ctx.restore();
+
+  // border: a solid double rule when the walls kill, dashed when the board wraps
+  if (wraps()) {
+    ctx.setLineDash([7, 9]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(92,230,160,.5)';
+    ctx.strokeRect(1, 1, S - 2, S - 2);
+    ctx.setLineDash([]);
+  } else {
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(196,212,242,.52)';
+    ctx.strokeRect(1.5, 1.5, S - 3, S - 3);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(196,212,242,.16)';
+    ctx.strokeRect(5.5, 5.5, S - 11, S - 11);
+  }
+
+  if (state.flash > 0) {
+    ctx.fillStyle = 'rgba(255,60,60,' + (state.flash * 0.42).toFixed(3) + ')';
+    ctx.fillRect(0, 0, S, S);
+  }
+}
+
+function drawObstacles(cs) {
+  for (const o of state.obstacles) {
+    const x = o.x*cs, y = o.y*cs;
+    const grow = clamp((state.time - o.born) / 0.25, 0, 1);
+    const inset = cs*0.06 + cs*0.4*(1 - grow);
+    ctx.fillStyle = '#39435c';
+    rr(x + inset, y + inset, cs - inset*2, cs - inset*2, cs*0.22);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.09)';
+    rr(x + inset, y + inset, cs - inset*2, (cs - inset*2)*0.42, cs*0.2);
+    ctx.fill();
+  }
+}
+
+function drawFoods(cs, alpha) {
+  for (const f of state.foods) {
+    const ix = f.px + axisDelta(f.px, f.x)*alpha;
+    const iy = f.py + axisDelta(f.py, f.y)*alpha;
+    eachWrapped(ix, iy, (gx, gy) => {
+      const cx = (gx + 0.5)*cs, cy = (gy + 0.5)*cs;
+      if (f.kind === 'golden') {
+        const pulse = 0.5 + 0.5*Math.sin(state.time*9);
+        const r = cs*0.3 + cs*0.05*pulse;
+        ctx.fillStyle = 'rgba(255,212,71,' + (0.12 + 0.14*pulse).toFixed(3) + ')';
+        dot(cx, cy, r*2.05); ctx.fill();
+        ctx.fillStyle = 'hsl(' + (46 + 8*pulse).toFixed(0) + ', 100%, ' + (58 + 10*pulse).toFixed(0) + '%)';
+        dot(cx, cy, r); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.75)';
+        dot(cx - r*0.3, cy - r*0.32, r*0.24); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,212,71,.85)';
+        ctx.lineWidth = Math.max(1.3, cs*0.09);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r*1.55, -Math.PI/2, -Math.PI/2 + Math.PI*2*clamp(f.ttl/GOLD_TTL, 0, 1));
+        ctx.stroke();
+      } else {
+        const bob = Math.sin(state.time*4)*cs*0.02;
+        const r = cs*0.27;
+        ctx.fillStyle = 'rgba(255,107,107,.16)';
+        dot(cx, cy + bob, r*1.7); ctx.fill();
+        ctx.fillStyle = '#ff6b6b';
+        dot(cx, cy + bob, r); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.6)';
+        dot(cx - r*0.3, cy + bob - r*0.34, r*0.22); ctx.fill();
+      }
+    });
+  }
+}
+
+function drawPowerups(cs) {
+  for (const p of state.powerups) {
+    const info = POWERS[p.kind];
+    const x = p.x*cs, y = p.y*cs;
+    const pulse = 0.5 + 0.5*Math.sin(state.time*6);
+    const pad = cs*0.08;
+
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.05 + 0.06*pulse).toFixed(3) + ')';
+    rr(x - pad, y - pad, cs + pad*2, cs + pad*2, cs*0.36); ctx.fill();
+
+    ctx.fillStyle = info.color;
+    rr(x + pad, y + pad, cs - pad*2, cs - pad*2, cs*0.28); ctx.fill();
+
+    drawGlyph(ctx, p.kind, x + cs/2, y + cs/2, cs*0.5, info.color);
+
+    ctx.strokeStyle = info.color;
+    ctx.lineWidth = Math.max(1.2, cs*0.08);
+    ctx.beginPath();
+    ctx.arc(x + cs/2, y + cs/2, cs*0.62, -Math.PI/2, -Math.PI/2 + Math.PI*2*clamp(p.ttl/POWER_TTL, 0, 1));
+    ctx.stroke();
+  }
+}
+
+// Takes its own context so the same shapes serve both the board pickups and the
+// little icon canvases in the HUD chips.
+function drawGlyph(g, kind, cx, cy, r, bg) {
+  g.save();
+  g.fillStyle = '#0b1020';
+  g.strokeStyle = '#0b1020';
+  g.lineWidth = Math.max(1.3, r*0.2);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+
+  if (kind === 'ghost') {
+    g.beginPath();
+    g.arc(cx, cy - r*0.08, r*0.46, Math.PI, 0);
+    g.lineTo(cx + r*0.46, cy + r*0.44);
+    g.lineTo(cx + r*0.23, cy + r*0.2);
+    g.lineTo(cx, cy + r*0.44);
+    g.lineTo(cx - r*0.23, cy + r*0.2);
+    g.lineTo(cx - r*0.46, cy + r*0.44);
+    g.closePath(); g.fill();
+  } else if (kind === 'slow') {
+    g.beginPath(); g.arc(cx, cy, r*0.46, 0, Math.PI*2); g.stroke();
+    g.beginPath();
+    g.moveTo(cx, cy); g.lineTo(cx, cy - r*0.28);
+    g.moveTo(cx, cy); g.lineTo(cx + r*0.22, cy + r*0.1);
+    g.stroke();
+  } else if (kind === 'shrink') {
+    g.beginPath();
+    g.moveTo(cx - r*0.52, cy - r*0.3); g.lineTo(cx - r*0.16, cy); g.lineTo(cx - r*0.52, cy + r*0.3);
+    g.moveTo(cx + r*0.52, cy - r*0.3); g.lineTo(cx + r*0.16, cy); g.lineTo(cx + r*0.52, cy + r*0.3);
+    g.stroke();
+  } else {
+    g.lineWidth = Math.max(1.6, r*0.28);
+    g.beginPath(); g.arc(cx, cy + r*0.02, r*0.4, Math.PI, 0); g.stroke();
+    g.beginPath();
+    g.moveTo(cx - r*0.4, cy + r*0.02); g.lineTo(cx - r*0.4, cy + r*0.42);
+    g.moveTo(cx + r*0.4, cy + r*0.02); g.lineTo(cx + r*0.4, cy + r*0.42);
+    g.stroke();
+    // bands across the leg tips so it reads as a magnet's poles, not an arch
+    g.strokeStyle = bg;
+    g.lineWidth = Math.max(1.1, r*0.14);
+    g.beginPath();
+    g.moveTo(cx - r*0.56, cy + r*0.26); g.lineTo(cx - r*0.24, cy + r*0.26);
+    g.moveTo(cx + r*0.24, cy + r*0.26); g.lineTo(cx + r*0.56, cy + r*0.26);
+    g.stroke();
+  }
+  g.restore();
+}
+
+// 18px icon canvas of a power-up glyph, for the HUD chips.
+function glyphIcon(kind) {
+  const D = 18, dp = Math.min(window.devicePixelRatio || 1, 2);
+  const el = document.createElement('canvas');
+  el.width = D*dp; el.height = D*dp;
+  el.style.width = D + 'px'; el.style.height = D + 'px';
+  const g = el.getContext('2d');
+  g.setTransform(dp, 0, 0, dp, 0, 0);
+  g.fillStyle = POWERS[kind].color;
+  g.beginPath(); g.arc(D/2, D/2, D/2, 0, Math.PI*2); g.fill();
+  drawGlyph(g, kind, D/2, D/2, D*0.5, POWERS[kind].color);
+  return el;
+}
+
+function drawSnake(cs, alpha) {
+  const snake = state.snake, prev = state.prev;
+  const ghost = state.effects.ghost > 0;
+  const len = snake.length;
+
+  ctx.save();
+  if (ghost) ctx.globalAlpha = 0.62;
+
+  for (let i = len - 1; i >= 0; i--) {
+    const cur = snake[i];
+    const p = prev[Math.min(i, prev.length - 1)] || cur;
+    const ix = p.x + axisDelta(p.x, cur.x)*alpha;
+    const iy = p.y + axisDelta(p.y, cur.y)*alpha;
+
+    const t = len > 1 ? i / (len - 1) : 0;
+    const isHead = i === 0;
+    ctx.fillStyle = 'hsl(' + (150 + 42*t).toFixed(0) + ', ' + (74 - 16*t).toFixed(0) + '%, ' + (61 - 21*t).toFixed(0) + '%)';
+
+    let inset = cs*0.045 + cs*0.035*t;
+    if (isHead) inset -= cs*0.06*state.pop;
+    const w = cs - inset*2;
+
+    eachWrapped(ix, iy, (gx, gy) => {
+      rr(gx*cs + inset, gy*cs + inset, w, w, isHead ? cs*0.42 : cs*0.3 - cs*0.08*t);
+      ctx.fill();
+      if (isHead) drawFace(gx, gy, cs, ghost);
+    });
+  }
+  ctx.restore();
+}
+
+function drawFace(gx, gy, cs, ghost) {
+  const cx = (gx + 0.5)*cs, cy = (gy + 0.5)*cs;
+  const fx = state.dir.x, fy = state.dir.y;
+  const px = -fy, py = fx;
+  const fo = cs*0.15, so = cs*0.2, er = cs*0.135;
+
+  for (const side of [1, -1]) {
+    const ex = cx + fx*fo + px*so*side;
+    const ey = cy + fy*fo + py*so*side;
+    ctx.fillStyle = ghost ? 'rgba(255,255,255,.78)' : '#f4fbff';
+    dot(ex, ey, er); ctx.fill();
+    ctx.fillStyle = '#0b1020';
+    dot(ex + fx*er*0.34, ey + fy*er*0.34, er*0.52); ctx.fill();
+  }
+}
+
+function drawParticles(cs) {
+  for (const p of state.particles) {
+    const a = clamp(p.life / p.max, 0, 1);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = p.color;
+    dot(p.x*cs, p.y*cs, p.r*cs*(0.5 + a*0.7)); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawFloaters(cs) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 ' + Math.max(10, cs*0.85).toFixed(0) + 'px ui-monospace, Menlo, monospace';
+  ctx.lineWidth = Math.max(2, cs*0.18);
+  ctx.lineJoin = 'round';
+  for (const f of state.floaters) {
+    ctx.globalAlpha = clamp(f.life / f.max, 0, 1);
+    ctx.strokeStyle = 'rgba(6,9,16,.85)';
+    ctx.strokeText(f.text, f.x*cs, f.y*cs);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x*cs, f.y*cs);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ================================== UI ================================= */
+
+const ui = {
+  app: document.getElementById('app'),
+  score: document.getElementById('uiScore'),
+  best: document.getElementById('uiBest'),
+  len: document.getElementById('uiLen'),
+  mult: document.getElementById('uiMult'),
+  mode: document.getElementById('uiMode'),
+  comboStat: document.getElementById('comboStat'),
+  comboFill: document.getElementById('comboFill'),
+  fx: document.getElementById('fx'),
+  mute: document.getElementById('mute'),
+  goScore: document.getElementById('goScore'),
+  goLen: document.getElementById('goLen'),
+  goTime: document.getElementById('goTime'),
+  goBest: document.getElementById('goBest'),
+  goNew: document.getElementById('goNew')
+};
+const shown = {};
+
+// mode cards on the start screen: clickable so touch works without a keyboard
+const modeList = document.getElementById('modeList');
+MODE_KEYS.forEach((key, i) => {
+  const m = MODES[key];
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'mode';
+  b.style.setProperty('--c', m.color);
+  b.innerHTML = '<span class="key">' + (i + 1) + '</span><span><span class="nm">' + m.name +
+                '</span><span class="ds">' + m.desc + '</span></span>';
+  b.addEventListener('click', () => startGame(key));
+  modeList.appendChild(b);
+});
+
+// one chip per timed effect, built once and shown/hidden as effects come and go
+const chips = {};
+for (const kind of POWER_KINDS) {
+  if (!POWERS[kind].timed) continue;
+  const el = document.createElement('div');
+  el.className = 'chip';
+  el.hidden = true;
+  el.style.setProperty('--c', POWERS[kind].color);
+  el.innerHTML = '<span class="row"><span class="n">' + POWERS[kind].label + '</span></span>' +
+                 '<span class="t"><b></b></span>';
+  el.querySelector('.row').prepend(glyphIcon(kind));
+  ui.fx.appendChild(el);
+  chips[kind] = { el: el, bar: el.querySelector('b') };
+}
+
+document.querySelectorAll('[data-act]').forEach(b => {
+  b.addEventListener('click', e => {
+    e.stopPropagation();
+    const act = b.dataset.act;
+    if (act === 'resume') togglePause();
+    else if (act === 'restart') startGame(state.mode);
+    else if (act === 'menu') toMenu();
+  });
+});
+document.getElementById('pauseScreen').addEventListener('click', () => {
+  if (state.screen === 'paused') togglePause();
+});
+ui.mute.addEventListener('click', () => setMuted(!state.muted));
+
+function setMuted(v) {
+  state.muted = v;
+  ui.mute.textContent = v ? 'SOUND OFF' : 'SOUND ON';
+  ui.mute.classList.toggle('off', v);
+}
+
+function fmtTime(s) {
+  const m = Math.floor(s / 60), r = Math.floor(s % 60);
+  return m + ':' + String(r).padStart(2, '0');
+}
+
+// `delay` holds the overlay back so a death animation can play; any newer screen
+// change cancels a pending one, so restarting mid-animation never flashes the panel.
+let overlayTimer = 0;
+function syncScreen(delay) {
+  clearTimeout(overlayTimer);
+  const apply = () => {
+    ui.app.dataset.screen = state.screen;
+    if (state.screen === 'over') {
+      ui.goScore.textContent = state.score;
+      ui.goLen.textContent = state.snake.length;
+      ui.goTime.textContent = fmtTime(state.elapsed);
+      ui.goBest.textContent = state.best;
+      ui.goNew.hidden = !state.newBest;
+    }
+  };
+  if (delay) overlayTimer = setTimeout(apply, delay);
+  else apply();
+  syncChips();
+}
+
+function syncChips() {
+  for (const kind in chips) chips[kind].el.hidden = state.effects[kind] <= 0;
+}
+
+function syncHUD() {
+  if (shown.score !== state.score) { ui.score.textContent = state.score; shown.score = state.score; }
+  if (shown.best !== state.best)   { ui.best.textContent = state.best;   shown.best = state.best; }
+  const len = state.snake.length;
+  if (shown.len !== len) { ui.len.textContent = len; shown.len = len; }
+  if (shown.mult !== state.mult) {
+    ui.mult.innerHTML = '&times;' + state.mult;
+    ui.comboStat.classList.toggle('hot', state.mult > 1);
+    shown.mult = state.mult;
+  }
+  if (shown.mode !== state.mode) {
+    ui.mode.textContent = MODES[state.mode].name;
+    ui.mode.style.color = MODES[state.mode].color;
+    shown.mode = state.mode;
+  }
+  ui.comboFill.style.width = (clamp(state.comboTimer / COMBO_WINDOW, 0, 1) * 100).toFixed(1) + '%';
+
+  const dur = effectDuration();
+  for (const kind in chips) {
+    const left = state.effects[kind], c = chips[kind];
+    if (left > 0) {
+      if (c.el.hidden) c.el.hidden = false;
+      c.bar.style.width = (clamp(left / dur, 0, 1) * 100).toFixed(1) + '%';
+    } else if (!c.el.hidden) {
+      c.el.hidden = true;
+    }
+  }
+}
+
+/* ================================= loop ================================ */
+
+let lastNow = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!lastNow) lastNow = now;
+  const dt = Math.min((now - lastNow) / 1000, 0.1);
+  lastNow = now;
+
+  update(dt);
+  const alpha = state.screen === 'over' ? 1 : clamp(state.acc / currentTick(), 0, 1);
+  draw(alpha);
+  syncHUD();
+}
+
+setMuted(false);
+resetGame('classic');
+fit();
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>
