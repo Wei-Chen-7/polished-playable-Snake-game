@@ -1023,7 +1023,10 @@ function drawSnake(cs, alpha) {
   ctx.restore();
 }
 
+// Saves the context because the caller re-fills the head for the wrapped duplicate
+// and must not inherit the eye colours.
 function drawFace(gx, gy, cs, ghost) {
+  ctx.save();
   const cx = (gx + 0.5)*cs, cy = (gy + 0.5)*cs;
   const fx = state.dir.x, fy = state.dir.y;
   const px = -fy, py = fx;
@@ -1037,6 +1040,7 @@ function drawFace(gx, gy, cs, ghost) {
     ctx.fillStyle = '#0b1020';
     dot(ex + fx*er*0.34, ey + fy*er*0.34, er*0.52); ctx.fill();
   }
+  ctx.restore();
 }
 
 function drawParticles(cs) {
