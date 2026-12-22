@@ -50,7 +50,9 @@
   #mute:hover { background: rgba(255,255,255,.09); }
 
   /* ---------- active power-up chips ---------- */
-  #fx { display: flex; gap: 6px; align-items: center; min-height: 24px; }
+  /* Fixed height: chips are taller than this and spill into the gaps above and below,
+     so the board does not change size each time an effect starts or ends. */
+  #fx { display: flex; gap: 6px; align-items: center; flex: 0 0 24px; height: 24px; }
   .chip {
     display: flex; flex-direction: column; gap: 3px;
     padding: 4px 8px 5px; border-radius: 8px;
@@ -130,6 +132,25 @@
   #hint { text-align: center; font-size: 10px; color: #647191; letter-spacing: .06em; }
   #hint b { color: #93a3c4; font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
   @media (max-height: 560px) { #hint { display: none; } }
+
+  /* Phones held sideways: the board is too short for the full-size panels, so tighten
+     them, and let them scroll if they still do not fit. */
+  @media (max-height: 480px) {
+    .overlay { padding: 8px 14px; justify-content: safe center; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+    .title { font-size: 22px; }
+    .sub { font-size: 10px; margin-top: 4px; }
+    .modes { gap: 5px; margin: 8px 0 0; }
+    .mode { padding: 5px 9px; }
+    .mode .ds { font-size: 10px; margin-top: 1px; line-height: 1.25; }
+    #startScreen .keys { display: none; }
+    .big { font-size: 22px; }
+    .grid4 { gap: 5px; margin: 8px 0 0; }
+    .cell { padding: 4px; }
+    .cell .v { font-size: 15px; }
+    .best { margin-top: 7px; }
+    .btns { gap: 6px; margin-top: 8px; }
+    .btn { padding: 8px 10px; }
+  }
 </style>
 </head>
 <body>
@@ -354,7 +375,10 @@ function spawnPowerup() {
   });
 }
 
-// An obstacle must never seal off part of the board. Flood fill the non-obstacle
+// An obstacle must never seal off part of the board, nor leave a cell with a single way
+// in: the snake cannot turn around, so food in such a dead end would be a death trap.
+//
+// Flood fill the non-obstacle
 // cells outward from the head and require every single one to be reachable; if the
 // candidate would cut the board in two, the count comes up short and it is rejected.
 function keepsBoardConnected(cand) {
@@ -365,6 +389,20 @@ function keepsBoardConnected(cand) {
   const head = state.snake[0];
   const start = head.y*N + head.x;
   if (blocked[start]) return false;
+
+  const exits = (x, y) => {
+    let n = 0;
+    for (const [dx, dy] of DIRS4) {
+      const nx = norm(x + dx), ny = norm(y + dy);
+      if (nx !== null && ny !== null && !blocked[ny*N + nx]) n++;
+    }
+    return n;
+  };
+  for (const [dx, dy] of DIRS4) {
+    const nx = norm(cand.x + dx), ny = norm(cand.y + dy);
+    if (nx === null || ny === null || blocked[ny*N + nx]) continue;
+    if (exits(nx, ny) < 2) return false;
+  }
 
   const seen = new Uint8Array(N*N);
   const stack = [start];
@@ -432,6 +470,7 @@ function floater(x, y, text, color) {
 function resetGame(modeKey) {
   const m = MODES[modeKey];
   const c = Math.floor(N/2);
+  state.best = Math.max(state.best, state.score);   // a run abandoned with R / Esc still counts
   state.mode = modeKey;
   state.snake = [{ x:c+1, y:c }, { x:c, y:c }, { x:c-1, y:c }];
   state.prev = state.snake.map(s => ({ x:s.x, y:s.y }));
@@ -513,11 +552,15 @@ const KEY_DIRS = {
 };
 
 window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;   // leave browser shortcuts alone
   const k = e.key;
   const lower = k.length === 1 ? k.toLowerCase() : k;
 
   const dir = KEY_DIRS[lower];
   if (dir) { e.preventDefault(); ac(); queueDir(dir[0], dir[1]); return; }
+
+  // Everything below is one action per press; auto-repeat would flicker pause or mute.
+  if (e.repeat) { if (k === ' ') e.preventDefault(); return; }
 
   if (lower === 'm') { setMuted(!state.muted); return; }
 
@@ -528,6 +571,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (k === 'Enter') {
+    if (e.target === ui.mute) return;   // the focused button handles its own Enter
     if (state.screen === 'start' || state.screen === 'over') startGame(state.mode);
     return;
   }
@@ -607,7 +651,11 @@ function update(dt) {
     state.comboTimer -= dt;
     if (state.comboTimer <= 0) { state.comboTimer = 0; state.mult = 1; }
   }
+  // When slow runs out mid-tick, rescale the banked time so the snake keeps its place
+  // between cells instead of jumping ahead.
+  const tickBefore = currentTick();
   for (const k in state.effects) state.effects[k] = Math.max(0, state.effects[k] - dt);
+  state.acc *= currentTick() / tickBefore;
 
   for (let i = state.foods.length - 1; i >= 0; i--) {
     const f = state.foods[i];
@@ -772,15 +820,18 @@ const view = { size: 0, cs: 0, dpr: 1 };
 function fit() {
   const w = stage.clientWidth, h = stage.clientHeight;
   const size = Math.max(140, Math.floor(Math.min(w, h)));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (size === view.size && dpr === view.dpr) return;
   view.size = size;
   view.cs = size / N;
-  view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  view.dpr = dpr;
   boardEl.style.width = size + 'px';
   boardEl.style.height = size + 'px';
   canvas.style.width = size + 'px';
   canvas.style.height = size + 'px';
   canvas.width = Math.round(size * view.dpr);
   canvas.height = Math.round(size * view.dpr);
+  draw(renderAlpha());   // sizing a canvas wipes it; repaint now or this frame shows blank
 }
 window.addEventListener('resize', fit);
 window.addEventListener('orientationchange', () => setTimeout(fit, 120));
@@ -1131,7 +1182,10 @@ document.querySelectorAll('[data-act]').forEach(b => {
 document.getElementById('pauseScreen').addEventListener('click', () => {
   if (state.screen === 'paused') togglePause();
 });
-ui.mute.addEventListener('click', () => setMuted(!state.muted));
+ui.mute.addEventListener('click', e => {
+  setMuted(!state.muted);
+  if (e.detail) ui.mute.blur();   // after a mouse click, Enter should go back to the game
+});
 
 function setMuted(v) {
   state.muted = v;
@@ -1199,6 +1253,11 @@ function syncHUD() {
 
 /* ================================= loop ================================ */
 
+// How far the snake is drawn between its previous cell (0) and its current one (1).
+function renderAlpha() {
+  return state.screen === 'over' ? 1 : clamp(state.acc / currentTick(), 0, 1);
+}
+
 let lastNow = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1207,8 +1266,7 @@ function frame(now) {
   lastNow = now;
 
   update(dt);
-  const alpha = state.screen === 'over' ? 1 : clamp(state.acc / currentTick(), 0, 1);
-  draw(alpha);
+  draw(renderAlpha());
   syncHUD();
 }
 
